@@ -25,7 +25,7 @@ def main() -> None:
     st.title("Zomato AI backend")
     st.caption(
         "Streamlit hosts the catalog, filters, and Groq ranking. "
-        "The Vercel frontend calls the JSON routes on this app."
+        "The first start downloads the restaurant catalog."
     )
     try:
         boot()
@@ -41,10 +41,6 @@ def main() -> None:
     st.success(
         f"Catalog ready: {health['restaurants']} restaurants, "
         f"{health['locations']} locations."
-    )
-    st.markdown(
-        "JSON routes: `GET /health`, `GET /api/health`, "
-        "`GET /api/locations`, `POST /api/recommend`."
     )
 
     try:

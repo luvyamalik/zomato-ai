@@ -384,7 +384,7 @@ docs/                # architecture, problem statement, design, readiness
 scripts/             # catalog init
 tests/               # Python tests
 .streamlit/          # Streamlit config and secrets example
-asgi_app.py          # Streamlit Cloud entrypoint and JSON routes
+streamlit_main.py    # Streamlit Cloud main file
 streamlit_app.py     # Streamlit status and recommendation page
 .env                 # GROQ_API_KEY, gitignored
 ```
@@ -404,12 +404,12 @@ Build in the phase order in section 6. After phase 1, `catalog.find` is enough t
 
 ## 11. Deployment
 
-The hosted split is fixed. Vercel serves the Next.js screens. Streamlit serves the Python recommendation service. The browser talks only to Vercel. Groq is called only from Streamlit.
+The hosted split is fixed. Vercel serves the Next.js screens. Streamlit serves the Python recommendation page. Groq is called only from the Python service.
 
 ```mermaid
 flowchart LR
   User[Browser] --> Vercel[Vercel Next.js]
-  Vercel -->|"/backend rewrite"| Streamlit[Streamlit Python]
+  User --> Streamlit[Streamlit Python]
   Streamlit --> Catalog[(restaurants.db)]
   Streamlit --> Groq
 ```
@@ -417,7 +417,7 @@ flowchart LR
 | Host | What it runs | What it does not run |
 | --- | --- | --- |
 | Vercel | `web/`: search, filters, recommendations, and the footer pages | Catalog queries, ranking, or Groq |
-| Streamlit | `catalog`, `preferences`, `retrieve`, `rank`, and the JSON routes | The Next.js screens |
+| Streamlit | `catalog`, `preferences`, `retrieve`, `rank`, and the Streamlit recommendation page | The Next.js screens |
 
 Local development stays on this machine: `python -m app.serve` for the API and `npm run dev` in `web/` for the screens. Those processes are not the hosted deployment.
 
@@ -425,25 +425,19 @@ Local development stays on this machine: `python -m app.serve` for the API and `
 
 The Vercel project root is `web/`. The production build is `npm run build`, then the standalone Next.js server.
 
-`BACKEND_URL` is the Streamlit app origin, with no trailing slash. Next.js writes the `/backend/:path*` rewrite from that variable at build time, so the value must be set in the Vercel project before the build. A later change of the Streamlit URL needs a new Vercel build.
+`BACKEND_URL` is the Python API origin, with no trailing slash. Next.js writes the `/backend/:path*` rewrite from that variable at build time, so the value must be set in the Vercel project before the build. A later change of the API URL needs a new Vercel build.
 
-The screens keep calling `/backend/api/locations` and `/backend/api/recommend`. They do not call the Streamlit host directly and they do not receive `GROQ_API_KEY`.
+The screens keep calling `/backend/api/locations` and `/backend/api/recommend`. They do not receive `GROQ_API_KEY`.
 
 ### 11.2 Streamlit
 
-Streamlit Community Cloud starts `asgi_app.py` from the repository root on branch `master`. The Community Cloud app settings are repository `luvyamalik/zomato-ai`, main file `asgi_app.py`, and Python 3.13. That process serves the Streamlit status page and the same recommendation path as the local Python server. It must answer the routes the Vercel rewrite already uses:
-
-| Route | Use |
-| --- | --- |
-| `GET /api/locations` | Catalog location names for the search screen |
-| `POST /api/recommend` | Filtered shortlist, Groq ranking when it succeeds, catalog fallback when it does not |
-| `GET /health` | Process is up and the catalog can be read |
+Streamlit Community Cloud starts `streamlit_main.py` from the repository root on branch `master`. The Community Cloud app settings are repository `luvyamalik/zomato-ai`, main file `streamlit_main.py`, and Python 3.13. That process is a normal Streamlit script. It starts first, then builds the catalog and serves the recommendation page.
 
 `GROQ_API_KEY` and `GROQ_MODEL` are Streamlit secrets. They are not Vercel environment variables and they are not committed. On startup the Streamlit process copies those secrets into the process environment when the variables are empty. Locally, the same names still come from the process environment first and from `.env` only as a fallback. A local Streamlit run can also read `.streamlit/secrets.toml`, which stays gitignored.
 
-The catalog database is not part of the git checkout. Streamlit initializes it on that host before it serves requests. If the first build fails, the process stays up and `/health` returns 503 so Community Cloud can show the failure. A valid catalog is 9,492 restaurants across 92 locations, including Banashankari, BTM, Indiranagar, Koramangala 5th Block, and Whitefield. The first start needs network access to the pinned Hugging Face dataset. Community Cloud storage is ephemeral, so a reboot rebuilds the catalog. Later starts in the same container reuse the built database.
+The catalog database is not part of the git checkout. Streamlit initializes it on that host after the process is up. If the first build fails, the page stays up and shows the catalog error. A valid catalog is 9,492 restaurants across 92 locations, including Banashankari, BTM, Indiranagar, Koramangala 5th Block, and Whitefield. The first start needs network access to the pinned Hugging Face dataset. Community Cloud storage is ephemeral, so a reboot rebuilds the catalog. Later starts in the same container reuse the built database.
 
-JSON responses include `Access-Control-Allow-Origin: *`. `POST /api/recommend` does not require a Streamlit XSRF token, matching Community Cloud's forced `enableXsrfProtection = false`.
+The Next.js screens still call `/backend/api/locations` and `/backend/api/recommend`. Those JSON routes are served by the local Python API (`python -m app.serve`). A plain Streamlit Cloud script does not expose them.
 
 ### 11.3 What stays the same after hosting
 

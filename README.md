@@ -12,7 +12,7 @@ Catalog-backed restaurant recommendations with an optional Groq ranking step. Th
 | `tests/` | Python tests |
 | `scripts/` | Catalog initialization |
 | `docs/` | Architecture, problem statement, design references, and readiness notes |
-| `asgi_app.py` | Streamlit Cloud entrypoint and JSON routes |
+| `streamlit_main.py` | Streamlit Cloud main file |
 | `streamlit_app.py` | Streamlit status and recommendation page |
 
 A clean checkout does not include `.env`, `data/restaurants.db`, `web/node_modules`, or `web/.next`. The steps below rebuild those from source.
@@ -134,32 +134,31 @@ Without Docker, install dependencies, run `python -m app.catalog init`, build th
 
 ## Streamlit backend
 
-Streamlit Community Cloud hosts the Python recommendation service. The Next.js screens stay on Vercel and call this app through `BACKEND_URL`.
+Streamlit Community Cloud hosts the Python recommendation service. The Cloud main file is a normal Streamlit script, so the process can start before the catalog download finishes.
 
 Local run from the repository root:
 
 ```bash
 python -m pip install -r requirements.txt
 copy .streamlit\secrets.toml.example .streamlit\secrets.toml
-streamlit run asgi_app.py
+streamlit run streamlit_main.py
 ```
 
 On macOS or Linux, use `cp .streamlit/secrets.toml.example .streamlit/secrets.toml`. Set `GROQ_API_KEY` in that file or in the process environment. Do not commit `.streamlit/secrets.toml`.
 
 - Streamlit page: `http://localhost:8501`
-- Health: `http://localhost:8501/health`
-- Locations: `http://localhost:8501/api/locations`
-- Recommend: `POST http://localhost:8501/api/recommend`
+
+The JSON API used by the Next.js screens stays on the local Python server: `python -m app.serve`, then `GET /health`, `GET /api/locations`, and `POST /api/recommend`.
 
 Cloud deploy from [luvyamalik/zomato-ai](https://github.com/luvyamalik/zomato-ai):
 
 1. Sign in at [share.streamlit.io](https://share.streamlit.io) with the GitHub account `luvyamalik`.
-2. Create an app from repository `luvyamalik/zomato-ai`, branch `master`, and main file `asgi_app.py`.
+2. Create or update the app from repository `luvyamalik/zomato-ai`, branch `master`, and main file `streamlit_main.py`.
 3. In Advanced settings, choose Python 3.13. Python 3.12 also runs this service.
 4. Paste `.streamlit/secrets.toml.example` into the Secrets box and set `GROQ_API_KEY`.
-5. After the app is live, set the Vercel `BACKEND_URL` to the Streamlit app origin, with no trailing slash, and rebuild the frontend.
+5. Save, then reboot the app if it is still showing the old entrypoint.
 
-The first Streamlit start downloads and builds the catalog. That can take several minutes. Community Cloud storage is ephemeral, so a reboot builds it again. The JSON routes send `Access-Control-Allow-Origin: *` so the Vercel frontend can call them.
+The first Streamlit start downloads and builds the catalog. That can take several minutes. Community Cloud storage is ephemeral, so a reboot builds it again.
 
 ## Tests
 
