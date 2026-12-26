@@ -1,0 +1,73 @@
+# Production-style local/host deploy.
+# Copy .env.example to .env and set GROQ_API_KEY. Do not commit .env.
+#
+#   docker compose up --build
+#
+# Frontend: http://localhost:3000
+# Backend health: http://localhost:8765/health
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    environment:
+      BACKEND_HOST: 0.0.0.0
+      BACKEND_PORT: 8765
+      CATALOG_DATA_DIR: /data
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+      GROQ_TIMEOUT_SECONDS: ${GROQ_TIMEOUT_SECONDS:-30}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      RECOMMEND_RATE_LIMIT: ${RECOMMEND_RATE_LIMIT:-30}
+      RECOMMEND_GLOBAL_RATE_LIMIT: ${RECOMMEND_GLOBAL_RATE_LIMIT:-60}
+      RECOMMEND_RATE_WINDOW: ${RECOMMEND_RATE_WINDOW:-60}
+    volumes:
+      - catalog-data:/data
+    ports:
+      - "8765:8765"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=4)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 900s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        BACKEND_URL: ${BACKEND_URL:-http://backend:8765}
+    environment:
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8765}
+      HOSTNAME: 0.0.0.0
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  catalog-data:

@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Local secrets and API keys
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+
+# Generated catalog and private/source datasets
+data/restaurants.db
+data/restaurants.db.tmp
+data/bands.json
+data/bands.json.tmp
+data/_source.csv
+data/_source.csv.tmp
+data/*.db
+data/*.sqlite
+data/*.csv
+
+# Frontend dependencies and build output
+web/node_modules/
+web/.next/
+web/out/
+web/coverage/
+web/*.tsbuildinfo
+web/next-env.d.ts
+
+# Editor, OS, and logs
+.cursor/
+.DS_Store
+Thumbs.db
+*.log
