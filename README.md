@@ -12,7 +12,7 @@ Catalog-backed restaurant recommendations with an optional Groq ranking step. Th
 | `tests/` | Python tests |
 | `scripts/` | Catalog initialization |
 | `docs/` | Architecture, problem statement, design references, and readiness notes |
-| `streamlit_main.py` | Streamlit Cloud main file |
+| `streamlit_main.py` | Streamlit Cloud main file and JSON routes |
 | `streamlit_app.py` | Streamlit status and recommendation page |
 
 A clean checkout does not include `.env`, `data/restaurants.db`, `web/node_modules`, or `web/.next`. The steps below rebuild those from source.
@@ -134,7 +134,7 @@ Without Docker, install dependencies, run `python -m app.catalog init`, build th
 
 ## Streamlit backend
 
-Streamlit Community Cloud hosts the Python recommendation service. The Cloud main file is a normal Streamlit script, so the process can start before the catalog download finishes.
+Streamlit Community Cloud hosts the Python recommendation service. The Cloud main file starts the Streamlit page first, then serves the JSON routes the Next.js screens call.
 
 Local run from the repository root:
 
@@ -147,8 +147,9 @@ streamlit run streamlit_main.py
 On macOS or Linux, use `cp .streamlit/secrets.toml.example .streamlit/secrets.toml`. Set `GROQ_API_KEY` in that file or in the process environment. Do not commit `.streamlit/secrets.toml`.
 
 - Streamlit page: `http://localhost:8501`
-
-The JSON API used by the Next.js screens stays on the local Python server: `python -m app.serve`, then `GET /health`, `GET /api/locations`, and `POST /api/recommend`.
+- Health: `http://localhost:8501/health`
+- Locations: `http://localhost:8501/api/locations`
+- Recommend: `POST http://localhost:8501/api/recommend`
 
 Cloud deploy from [luvyamalik/zomato-ai](https://github.com/luvyamalik/zomato-ai):
 
@@ -157,8 +158,20 @@ Cloud deploy from [luvyamalik/zomato-ai](https://github.com/luvyamalik/zomato-ai
 3. In Advanced settings, choose Python 3.13. Python 3.12 also runs this service.
 4. Paste `.streamlit/secrets.toml.example` into the Secrets box and set `GROQ_API_KEY`.
 5. Save, then reboot the app if it is still showing the old entrypoint.
+6. After the app is live, set the Vercel `BACKEND_URL` to `https://zomato-ai-cursor.streamlit.app` and rebuild the frontend.
 
-The first Streamlit start downloads and builds the catalog. That can take several minutes. Community Cloud storage is ephemeral, so a reboot builds it again.
+The first Streamlit start downloads and builds the catalog. That can take several minutes. Community Cloud storage is ephemeral, so a reboot builds it again. The JSON routes send `Access-Control-Allow-Origin: *` so the Vercel frontend can call them.
+
+## Vercel frontend
+
+The Vercel project root is `web/`.
+
+1. Import [luvyamalik/zomato-ai](https://github.com/luvyamalik/zomato-ai).
+2. Set the root directory to `web`.
+3. Set `BACKEND_URL` to the Streamlit origin, with no trailing slash: `https://zomato-ai-cursor.streamlit.app`.
+4. Deploy. Next.js writes the `/backend/:path*` rewrite from `BACKEND_URL` at build time.
+
+The screens call `/backend/api/locations` and `/backend/api/recommend`. They do not receive `GROQ_API_KEY`.
 
 ## Tests
 

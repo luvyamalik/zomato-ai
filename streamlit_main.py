@@ -1,116 +1,65 @@
-"""Streamlit Community Cloud main file.
+"""Streamlit Community Cloud main file with the JSON API routes.
 
 Launch from the repository root:
 
     streamlit run streamlit_main.py
 
-This is a normal Streamlit script. The process starts first, then builds the
-catalog, so Community Cloud can bring the app up before the 574 MB dataset
-download finishes.
+The Streamlit page starts first. Catalog download happens after the process
+is up, so Community Cloud can finish deploying before the 574 MB dataset
+arrives. The Vercel frontend calls the JSON routes on this same app.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
 import streamlit as st
 
-from app.api import health_payload, recommend_payload
-from app.catalog import CatalogError, locations
-from app.streamlit_runtime import prepare_runtime, runtime_error
+from app.streamlit_api import client_ip, dispatch
 
-st.set_page_config(page_title="Zomato AI backend", page_icon="🍽️", layout="centered")
+ROOT = Path(__file__).resolve().parent
 
 
-@st.cache_resource(show_spinner="Preparing the restaurant catalog…")
-def boot() -> dict:
-    return prepare_runtime()
+def _public_headers(headers: dict[str, str]) -> dict[str, str]:
+    public = dict(headers)
+    public.setdefault("Access-Control-Allow-Origin", "*")
+    public.setdefault("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+    public.setdefault("Access-Control-Allow-Headers", "Content-Type")
+    return public
 
 
-def main() -> None:
-    st.title("Zomato AI backend")
-    st.caption(
-        "Streamlit hosts the catalog, filters, and Groq ranking. "
-        "The first start downloads the restaurant catalog."
+async def api_route(request: Request) -> Response:
+    if request.method == "OPTIONS":
+        return Response(status_code=204, headers=_public_headers({}))
+    body = await request.body()
+    headers = {key: value for key, value in request.headers.items()}
+    remote = request.client.host if request.client else None
+    response = dispatch(
+        request.method,
+        request.url.path,
+        headers,
+        body,
+        client_ip(remote, request.headers.get("x-forwarded-for")),
     )
-    try:
-        boot()
-    except Exception:
-        st.error(runtime_error() or "The catalog could not be prepared.")
-        st.stop()
-
-    status, health = health_payload()
-    if status != 200:
-        st.error("The catalog is unavailable.")
-        st.stop()
-
-    st.success(
-        f"Catalog ready: {health['restaurants']} restaurants, "
-        f"{health['locations']} locations."
+    return Response(
+        content=response.body,
+        status_code=response.status,
+        media_type=response.content_type,
+        headers=_public_headers(response.headers),
     )
 
-    try:
-        catalog_locations = list(locations())
-    except CatalogError:
-        st.error("Catalog locations could not be read.")
-        st.stop()
 
-    with st.form("recommend"):
-        location = st.selectbox("Location", catalog_locations)
-        notes = st.text_area(
-            "Preference notes",
-            placeholder="Quiet Italian dinner under 1500",
-        )
-        cuisine = st.text_input("Cuisine", placeholder="Optional catalog filter")
-        budget = st.number_input(
-            "Maximum cost for two",
-            min_value=0,
-            max_value=100000,
-            value=0,
-            step=100,
-            help="Leave 0 to use the catalog maximum.",
-        )
-        min_rating = st.slider("Minimum rating", min_value=0.0, max_value=5.0, value=0.0, step=0.1)
-        submitted = st.form_submit_button("Recommend")
+_METHODS = ["GET", "POST", "OPTIONS"]
 
-    if not submitted:
-        return
-
-    payload = {
-        "location": location,
-        "cuisine": cuisine.strip(),
-        "notes": notes.strip(),
-    }
-    if budget:
-        payload["budget"] = budget
-    if min_rating:
-        payload["min_rating"] = min_rating
-
-    with st.spinner("Finding restaurants…"):
-        http_status, result = recommend_payload(payload, catalog_locations=tuple(catalog_locations))
-
-    if http_status == 400:
-        for field, message in (result.get("errors") or {}).items():
-            st.error(f"{field}: {message}")
-        return
-    if http_status != 200:
-        st.error(result.get("message") or "Recommendations are temporarily unavailable.")
-        return
-    if result.get("status") == "empty":
-        st.info("No restaurants matched those catalog filters.")
-        return
-    if result.get("status") == "unranked":
-        st.warning(result.get("message") or "The model did not rank this list.")
-    elif result.get("summary"):
-        st.write(result["summary"])
-
-    for item in result.get("items") or []:
-        cuisine_text = ", ".join(item.get("cuisine") or [])
-        st.subheader(item.get("name") or "Restaurant")
-        st.write(
-            f"{item.get('rating')} · ₹{item.get('cost')} for two · "
-            f"{cuisine_text} · {item.get('location')}"
-        )
-        if item.get("explanation"):
-            st.write(item["explanation"])
-
-
-main()
+app = st.App(
+    ROOT / "streamlit_app.py",
+    routes=[
+        Route("/health", api_route, methods=_METHODS),
+        Route("/api/health", api_route, methods=_METHODS),
+        Route("/api/locations", api_route, methods=_METHODS),
+        Route("/api/recommend", api_route, methods=_METHODS),
+    ],
+)
