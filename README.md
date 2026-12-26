@@ -151,14 +151,15 @@ On macOS or Linux, use `cp .streamlit/secrets.toml.example .streamlit/secrets.to
 - Locations: `http://localhost:8501/api/locations`
 - Recommend: `POST http://localhost:8501/api/recommend`
 
-Cloud deploy:
+Cloud deploy from [luvyamalik/zomato-ai](https://github.com/luvyamalik/zomato-ai):
 
-1. Put this repository on GitHub. Streamlit Community Cloud deploys from a GitHub repository.
-2. Create the app with entrypoint `asgi_app.py` and Python 3.13.
-3. Paste the secrets from `.streamlit/secrets.toml.example` into the app Secrets box and set `GROQ_API_KEY`.
-4. After the app is live, set the Vercel `BACKEND_URL` to the Streamlit app origin, with no trailing slash, and rebuild the frontend.
+1. Sign in at [share.streamlit.io](https://share.streamlit.io) with the GitHub account `luvyamalik`.
+2. Create an app from repository `luvyamalik/zomato-ai`, branch `master`, and main file `asgi_app.py`.
+3. In Advanced settings, choose Python 3.13. Python 3.12 also runs this service.
+4. Paste `.streamlit/secrets.toml.example` into the Secrets box and set `GROQ_API_KEY`.
+5. After the app is live, set the Vercel `BACKEND_URL` to the Streamlit app origin, with no trailing slash, and rebuild the frontend.
 
-The first Streamlit start downloads and builds the catalog. Community Cloud storage is ephemeral, so a reboot builds it again.
+The first Streamlit start downloads and builds the catalog. That can take several minutes. Community Cloud storage is ephemeral, so a reboot builds it again. The JSON routes send `Access-Control-Allow-Origin: *` so the Vercel frontend can call them.
 
 ## Tests
 

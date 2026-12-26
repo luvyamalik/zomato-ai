@@ -431,7 +431,7 @@ The screens keep calling `/backend/api/locations` and `/backend/api/recommend`. 
 
 ### 11.2 Streamlit
 
-Streamlit Community Cloud starts `asgi_app.py` from the repository root. That process serves the Streamlit status page and the same recommendation path as the local Python server. It must answer the routes the Vercel rewrite already uses:
+Streamlit Community Cloud starts `asgi_app.py` from the repository root on branch `master`. The Community Cloud app settings are repository `luvyamalik/zomato-ai`, main file `asgi_app.py`, and Python 3.13. That process serves the Streamlit status page and the same recommendation path as the local Python server. It must answer the routes the Vercel rewrite already uses:
 
 | Route | Use |
 | --- | --- |
@@ -441,7 +441,9 @@ Streamlit Community Cloud starts `asgi_app.py` from the repository root. That pr
 
 `GROQ_API_KEY` and `GROQ_MODEL` are Streamlit secrets. They are not Vercel environment variables and they are not committed. On startup the Streamlit process copies those secrets into the process environment when the variables are empty. Locally, the same names still come from the process environment first and from `.env` only as a fallback. A local Streamlit run can also read `.streamlit/secrets.toml`, which stays gitignored.
 
-The catalog database is not part of the git checkout. Streamlit initializes it on that host before it serves requests. A valid catalog is 9,492 restaurants across 92 locations, including Banashankari, BTM, Indiranagar, Koramangala 5th Block, and Whitefield. The first start needs network access to the pinned Hugging Face dataset. Community Cloud storage is ephemeral, so a reboot rebuilds the catalog. Later starts in the same container reuse the built database.
+The catalog database is not part of the git checkout. Streamlit initializes it on that host before it serves requests. If the first build fails, the process stays up and `/health` returns 503 so Community Cloud can show the failure. A valid catalog is 9,492 restaurants across 92 locations, including Banashankari, BTM, Indiranagar, Koramangala 5th Block, and Whitefield. The first start needs network access to the pinned Hugging Face dataset. Community Cloud storage is ephemeral, so a reboot rebuilds the catalog. Later starts in the same container reuse the built database.
+
+JSON responses include `Access-Control-Allow-Origin: *`. `POST /api/recommend` does not require a Streamlit XSRF token, matching Community Cloud's forced `enableXsrfProtection = false`.
 
 ### 11.3 What stays the same after hosting
 

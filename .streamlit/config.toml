@@ -1,6 +1,9 @@
 [server]
 headless = true
+# Community Cloud forces XSRF protection off. Keep the same setting locally so
+# POST /api/recommend works without a Streamlit form token.
 enableCORS = false
+enableXsrfProtection = false
 
 [browser]
 gatherUsageStats = false
